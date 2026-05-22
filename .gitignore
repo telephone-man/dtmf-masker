@@ -1,0 +1,10 @@
+agents.md
+.env
+__pycache__/
+*.pyc
+freeswitch-docs/
+kamailio-docs/
+rtpengine-docs/
+secure-dtmf-finish-work-prompt.md
+secure-dtmf-live-proof-prompt.md
+secure-dtmf-final-audio-sanity-prompt.md

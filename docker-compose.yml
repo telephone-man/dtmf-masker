@@ -1,0 +1,70 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    environment:
+      DIAGNOSTICS_ECHO_NUMBER: ${DIAGNOSTICS_ECHO_NUMBER:-7000}
+      DIAGNOSTICS_AUTO_ERROR_NUMBER: ${DIAGNOSTICS_AUTO_ERROR_NUMBER:-7001}
+      DIAGNOSTICS_TEMP_ERROR_NUMBER: ${DIAGNOSTICS_TEMP_ERROR_NUMBER:-7002}
+      SECURE_DTMF_DEMO_NUMBER: ${SECURE_DTMF_DEMO_NUMBER:-7100}
+      SECURE_DTMF_CALLER_EXTENSION: ${SECURE_DTMF_CALLER_EXTENSION:-1001}
+      SECURE_DTMF_RECEIVER_EXTENSION: ${SECURE_DTMF_RECEIVER_EXTENSION:-1002}
+      SECURE_DTMF_CAPTURE_TIMEOUT_SECONDS: ${SECURE_DTMF_CAPTURE_TIMEOUT_SECONDS:-120}
+      FREESWITCH_EVENT_SOCKET_HOST: ${FREESWITCH_EVENT_SOCKET_HOST:-freeswitch}
+      FREESWITCH_EVENT_SOCKET_PORT: ${FREESWITCH_EVENT_SOCKET_PORT:-8021}
+      FREESWITCH_EVENT_SOCKET_PASSWORD: ${FREESWITCH_EVENT_SOCKET_PASSWORD:-freeswitch}
+      FREESWITCH_EVENT_SOCKET_RECONNECT_SECONDS: ${FREESWITCH_EVENT_SOCKET_RECONNECT_SECONDS:-2}
+      WEBRTC_WS_PORT: ${KAMAILIO_HOST_WS_PORT:-15066}
+    ports:
+      - "127.0.0.1:${WEB_HTTP_PORT:-8001}:8000"
+    networks:
+      - voipnet
+
+  kamailio:
+    build: ./kamailio
+    depends_on:
+      rtpengine:
+        condition: service_started
+    environment:
+      KAMAILIO_ADVERTISED_IP: ${ADVERTISED_IP:-127.0.0.1}
+      KAMAILIO_HOST_SIP_PORT: ${KAMAILIO_HOST_SIP_PORT:-15060}
+      KAMAILIO_HOST_WS_PORT: ${KAMAILIO_HOST_WS_PORT:-15066}
+      RTPENGINE_SOCK: ${RTPENGINE_SOCK:-udp:rtpengine:2223}
+    ports:
+      - "127.0.0.1:${KAMAILIO_HOST_SIP_PORT:-15060}:5067/udp"
+      - "127.0.0.1:${KAMAILIO_HOST_SIP_PORT:-15060}:5067/tcp"
+      - "127.0.0.1:${KAMAILIO_HOST_WS_PORT:-15066}:5066/tcp"
+    networks:
+      - voipnet
+
+  rtpengine:
+    build: ./rtpengine
+    environment:
+      RTPENGINE_ADVERTISED_IP: ${ADVERTISED_IP:-127.0.0.1}
+      RTPENGINE_RTP_PORT_START: ${RTPENGINE_RTP_PORT_START:-31000}
+      RTPENGINE_RTP_PORT_END: ${RTPENGINE_RTP_PORT_END:-31200}
+    ports:
+      - "127.0.0.1:${RTPENGINE_RTP_PORT_START:-31000}-${RTPENGINE_RTP_PORT_END:-31200}:${RTPENGINE_RTP_PORT_START:-31000}-${RTPENGINE_RTP_PORT_END:-31200}/udp"
+    networks:
+      - voipnet
+
+  freeswitch:
+    build: ./freeswitch
+    hostname: freeswitch
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      FREESWITCH_ESL_PASSWORD: ${FREESWITCH_EVENT_SOCKET_PASSWORD:-${FREESWITCH_ESL_PASSWORD:-freeswitch}}
+    cap_add:
+      - SYS_NICE
+    ulimits:
+      rtprio: 99
+      memlock: -1
+    networks:
+      - voipnet
+
+networks:
+  voipnet:
+    driver: bridge

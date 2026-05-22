@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebRTC Client Demo</title>
+    <script type="module">
+      import("/static/vendor/sip.js/index.js")
+        .then((SIP) => {
+          window.SIP = SIP;
+          window.dispatchEvent(new Event("sipjs:ready"));
+        })
+        .catch((error) => {
+          window.dispatchEvent(
+            new CustomEvent("sipjs:error", {
+              detail: error && error.message ? error.message : String(error),
+            })
+          );
+        });
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+        --page: #f4f6f8;
+        --surface: #ffffff;
+        --surface-raised: #f9fbfd;
+        --ink: #111926;
+        --muted: #5e6b7d;
+        --subtle: #8793a4;
+        --line: #d9e0ea;
+        --line-strong: #c8d2df;
+        --teal: #0f766e;
+        --teal-deep: #0b4f4a;
+        --green: #168653;
+        --amber: #a76a05;
+        --red: #b83a45;
+        --coral: #d85844;
+        --indigo: #4257a6;
+        --shadow: 0 10px 28px rgba(18, 32, 52, 0.06);
+        --shadow-soft: 0 1px 2px rgba(18, 32, 52, 0.08);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--page);
+        color: var(--ink);
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+
+      button {
+        font: inherit;
+      }
+
+      .shell {
+        width: min(1180px, calc(100vw - 36px));
+        margin: 0 auto;
+        padding: 30px 0 34px;
+      }
+
+      .page-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 18px;
+        align-items: end;
+        margin-bottom: 18px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(30px, 3.2vw, 44px);
+        line-height: 1.05;
+        font-weight: 780;
+        letter-spacing: 0;
+      }
+
+      .page-copy {
+        margin: 8px 0 0;
+        max-width: 660px;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.45;
+      }
+
+      .status-pill {
+        display: inline-grid;
+        grid-template-columns: 10px auto;
+        align-items: center;
+        gap: 9px;
+        min-height: 38px;
+        padding: 8px 13px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.8);
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .status-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--subtle);
+      }
+
+      .status-pill[data-state="connected"] .status-dot {
+        background: var(--green);
+        box-shadow: 0 0 0 5px rgba(22, 134, 83, 0.12);
+      }
+
+      .status-pill[data-state="calling"] .status-dot,
+      .status-pill[data-state="connecting"] .status-dot {
+        background: var(--amber);
+        box-shadow: 0 0 0 5px rgba(167, 106, 5, 0.13);
+      }
+
+      .status-pill[data-state="error"] .status-dot {
+        background: var(--red);
+        box-shadow: 0 0 0 5px rgba(184, 58, 69, 0.12);
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(350px, 0.58fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      .stack {
+        display: grid;
+        gap: 18px;
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        box-shadow: var(--shadow-soft);
+      }
+
+      .panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 18px;
+        line-height: 1.25;
+        font-weight: 780;
+      }
+
+      .panel-kicker {
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.4;
+      }
+
+      .panel-body {
+        padding: 20px;
+      }
+
+      .connect-panel {
+        border-top: 4px solid var(--teal);
+      }
+
+      .connect-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .primary-action {
+        min-height: 50px;
+        border: 1px solid var(--teal-deep);
+        border-radius: 8px;
+        padding: 0 18px;
+        background: var(--teal-deep);
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 780;
+        cursor: pointer;
+      }
+
+      .primary-action:hover:not(:disabled) {
+        background: var(--teal);
+      }
+
+      .secondary-action,
+      .danger-action,
+      .utility-action {
+        min-height: 42px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0 14px;
+        background: #ffffff;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 760;
+        cursor: pointer;
+      }
+
+      .secondary-action {
+        border-color: var(--line);
+        background: #ffffff;
+        color: var(--ink);
+      }
+
+      .secondary-action:hover:not(:disabled) {
+        background: var(--surface-raised);
+      }
+
+      .danger-action {
+        border-color: rgba(184, 58, 69, 0.28);
+        color: var(--red);
+      }
+
+      .utility-action:hover:not(:disabled),
+      .danger-action:hover:not(:disabled) {
+        border-color: var(--line-strong);
+        background: var(--surface-raised);
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.48;
+      }
+
+      .diag-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .diag-card {
+        position: relative;
+        display: grid;
+        align-content: space-between;
+        min-height: 176px;
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #ffffff;
+        color: var(--ink);
+        text-align: left;
+        cursor: pointer;
+        overflow: hidden;
+      }
+
+      .diag-card::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        height: 5px;
+        background: var(--teal);
+      }
+
+      .diag-card[data-tone="coral"]::before {
+        background: var(--coral);
+      }
+
+      .diag-card[data-tone="indigo"]::before {
+        background: var(--indigo);
+      }
+
+      .diag-card:hover:not(:disabled) {
+        border-color: var(--line-strong);
+        box-shadow: 0 16px 32px rgba(18, 32, 52, 0.1);
+        transform: translateY(-1px);
+      }
+
+      .diag-card:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+        transform: none;
+        box-shadow: none;
+      }
+
+      .diag-number {
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 780;
+      }
+
+      .diag-name {
+        display: block;
+        margin-top: 12px;
+        font-size: 26px;
+        line-height: 1.02;
+        font-weight: 820;
+      }
+
+      .diag-copy {
+        display: block;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.35;
+        font-weight: 630;
+      }
+
+      .diag-cta {
+        display: inline-flex;
+        align-items: center;
+        width: fit-content;
+        min-height: 30px;
+        margin-top: 18px;
+        padding: 0 10px;
+        border-radius: 999px;
+        background: var(--surface-raised);
+        color: var(--teal-deep);
+        font-size: 12px;
+        font-weight: 820;
+      }
+
+      .signal-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+
+      .signal-row {
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        min-height: 58px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface-raised);
+      }
+
+      .signal-light {
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+        background: var(--subtle);
+      }
+
+      .signal-row[data-state="ok"] .signal-light {
+        background: var(--green);
+        box-shadow: 0 0 0 5px rgba(22, 134, 83, 0.12);
+      }
+
+      .signal-row[data-state="busy"] .signal-light {
+        background: var(--amber);
+        box-shadow: 0 0 0 5px rgba(167, 106, 5, 0.13);
+      }
+
+      .signal-row[data-state="error"] .signal-light {
+        background: var(--red);
+        box-shadow: 0 0 0 5px rgba(184, 58, 69, 0.12);
+      }
+
+      .signal-title {
+        display: block;
+        font-size: 14px;
+        font-weight: 780;
+      }
+
+      .signal-detail {
+        display: block;
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 620;
+      }
+
+      .signal-value {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 820;
+        text-transform: uppercase;
+      }
+
+      .log {
+        height: 430px;
+        overflow: auto;
+        margin: 0;
+        padding: 14px;
+        border-radius: 8px;
+        background: #101820;
+        color: #d8e4ee;
+        font-family:
+          "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+      }
+
+      .hidden-media {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      @media (max-width: 980px) {
+        .page-header,
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        .diag-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 620px) {
+        .shell {
+          width: min(100vw - 20px, 680px);
+          padding: 14px 0 24px;
+        }
+
+        .panel-body,
+        .panel-header {
+          padding: 16px;
+        }
+
+        h1 {
+          font-size: 34px;
+        }
+
+        .connect-actions {
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+
+        .primary-action,
+        .secondary-action,
+        .danger-action,
+        .utility-action {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="page-header">
+        <div>
+          <h1>WebRTC Client Demo</h1>
+          <p class="page-copy">
+            Connect once, then run a diagnostic call.
+          </p>
+        </div>
+        <div class="status-pill" id="status" data-state="idle">
+          <span class="status-dot"></span>
+          <span>Not connected</span>
+        </div>
+      </section>
+
+      <div class="layout">
+        <div class="stack">
+          <section class="panel connect-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Connection</h2>
+                <p class="panel-kicker">Use the browser to place local test calls.</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="connect-actions">
+                <button class="primary-action" id="connectButton" type="button">
+                  Connect
+                </button>
+                <button class="secondary-action" id="disconnectButton" type="button" disabled>
+                  Disconnect
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Diagnostics</h2>
+                <p class="panel-kicker">Available after the client is connected.</p>
+              </div>
+              <button class="danger-action" id="hangupButton" type="button" disabled>
+                End call
+              </button>
+            </div>
+            <div class="panel-body">
+              <div class="diag-grid">
+                <button class="diag-card" data-dial="7000" type="button" disabled>
+                  <span>
+                    <span class="diag-number">7000</span>
+                    <span class="diag-name">Echo test</span>
+                    <span class="diag-copy">Speak and hear the voice path returned.</span>
+                  </span>
+                  <span class="diag-cta">Start echo</span>
+                </button>
+                <button class="diag-card" data-dial="7001" data-tone="coral" type="button" disabled>
+                  <span>
+                    <span class="diag-number">7001</span>
+                    <span class="diag-name">Service error</span>
+                    <span class="diag-copy">Confirm forced unavailable handling.</span>
+                  </span>
+                  <span class="diag-cta">Trigger 503</span>
+                </button>
+                <button class="diag-card" data-dial="7002" data-tone="indigo" type="button" disabled>
+                  <span>
+                    <span class="diag-number">7002</span>
+                    <span class="diag-name">Temporary error</span>
+                    <span class="diag-copy">Confirm retryable failure handling.</span>
+                  </span>
+                  <span class="diag-cta">Trigger 480</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="stack">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Session</h2>
+                <p class="panel-kicker">Current state.</p>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="signal-grid">
+                <div class="signal-row" id="sipSignal" data-state="busy">
+                  <span class="signal-light"></span>
+                  <span>
+                    <span class="signal-title">Browser client</span>
+                    <span class="signal-detail" id="sipSignalDetail">Loading local client</span>
+                  </span>
+                  <span class="signal-value" id="sipSignalValue">Loading</span>
+                </div>
+                <div class="signal-row" id="transportSignal" data-state="idle">
+                  <span class="signal-light"></span>
+                  <span>
+                    <span class="signal-title">Connection</span>
+                    <span class="signal-detail" id="transportSignalDetail">Not connected</span>
+                  </span>
+                  <span class="signal-value" id="transportSignalValue">Idle</span>
+                </div>
+                <div class="signal-row" id="mediaSignal" data-state="idle">
+                  <span class="signal-light"></span>
+                  <span>
+                    <span class="signal-title">Microphone</span>
+                    <span class="signal-detail" id="mediaSignalDetail">Asked when a check starts</span>
+                  </span>
+                  <span class="signal-value" id="mediaSignalValue">Not used</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Event Log</h2>
+              <button class="utility-action" id="clearLogButton" type="button">Clear</button>
+            </div>
+            <div class="panel-body">
+              <pre class="log" id="log"></pre>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <div class="hidden-media" aria-hidden="true">
+        <audio id="remoteAudio" autoplay></audio>
+        <audio id="localAudio" muted autoplay></audio>
+      </div>
+    </main>
+
+    <script>
+      const DEFAULT_WS_PORT = Number("__WEBRTC_WS_PORT__") || 15066;
+      const statusEl = document.getElementById("status");
+      const logEl = document.getElementById("log");
+      const remoteAudio = document.getElementById("remoteAudio");
+      const localAudio = document.getElementById("localAudio");
+      const connectButton = document.getElementById("connectButton");
+      const disconnectButton = document.getElementById("disconnectButton");
+      const hangupButton = document.getElementById("hangupButton");
+      const clearLogButton = document.getElementById("clearLogButton");
+      const dialButtons = Array.from(document.querySelectorAll("[data-dial]"));
+      const signals = {
+        sip: {
+          row: document.getElementById("sipSignal"),
+          detail: document.getElementById("sipSignalDetail"),
+          value: document.getElementById("sipSignalValue"),
+        },
+        transport: {
+          row: document.getElementById("transportSignal"),
+          detail: document.getElementById("transportSignalDetail"),
+          value: document.getElementById("transportSignalValue"),
+        },
+        media: {
+          row: document.getElementById("mediaSignal"),
+          detail: document.getElementById("mediaSignalDetail"),
+          value: document.getElementById("mediaSignalValue"),
+        },
+      };
+
+      let userAgent = null;
+      let activeSession = null;
+      let localStream = null;
+      let sipLibraryReady = Boolean(window.SIP);
+
+      function defaultConfig() {
+        const host = window.location.hostname || "127.0.0.1";
+        return {
+          wsUrl: `ws://${host}:${DEFAULT_WS_PORT}`,
+          sipDomain: host,
+          extension: "1001",
+          password: "",
+        };
+      }
+
+      const config = defaultConfig();
+
+      function setStatus(text, state = "idle") {
+        statusEl.lastElementChild.textContent = text;
+        statusEl.dataset.state = state;
+      }
+
+      function setSignal(name, state, detail, value) {
+        signals[name].row.dataset.state = state;
+        signals[name].detail.textContent = detail;
+        signals[name].value.textContent = value;
+      }
+
+      function log(message) {
+        const timestamp = new Date().toLocaleTimeString();
+        logEl.textContent += `[${timestamp}] ${message}\n`;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function setConnectedUi(connected) {
+        connectButton.disabled = connected || !sipLibraryReady;
+        disconnectButton.disabled = !connected;
+        dialButtons.forEach((button) => {
+          button.disabled = !connected || Boolean(activeSession);
+        });
+      }
+
+      function setCallUi(inCall) {
+        hangupButton.disabled = !inCall;
+        dialButtons.forEach((button) => {
+          button.disabled = !userAgent || inCall;
+        });
+      }
+
+      async function ensureLocalStream() {
+        if (!localStream) {
+          setSignal("media", "busy", "Waiting for browser permission", "Prompt");
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          localAudio.srcObject = localStream;
+          setSignal("media", "ok", "Microphone is available", "Live");
+          log("Microphone available");
+        }
+        return localStream;
+      }
+
+      function attachRemoteMedia(session) {
+        const handler = session.sessionDescriptionHandler;
+        const peerConnection = handler && handler.peerConnection;
+        if (!peerConnection) {
+          return;
+        }
+
+        const remoteStream = new MediaStream();
+        peerConnection.getReceivers().forEach((receiver) => {
+          if (receiver.track) {
+            remoteStream.addTrack(receiver.track);
+          }
+        });
+        remoteAudio.srcObject = remoteStream;
+        remoteAudio.play().catch((error) => {
+          log(`Remote audio playback paused by browser: ${error.message || error}`);
+        });
+      }
+
+      function sessionStateName(state) {
+        return SIP.SessionState[state] || state;
+      }
+
+      function wireSession(session, number) {
+        activeSession = session;
+        setCallUi(true);
+        session.stateChange.addListener((state) => {
+          const stateName = sessionStateName(state);
+          log(`Call ${number}: ${stateName}`);
+          if (state === SIP.SessionState.Establishing) {
+            setStatus(`Calling ${number}`, "calling");
+            setSignal("transport", "busy", `Diagnostic ${number} is starting`, "Calling");
+          }
+          if (state === SIP.SessionState.Established) {
+            setStatus(`In diagnostic ${number}`, "connected");
+            setSignal("transport", "ok", `Diagnostic ${number} is connected`, "In call");
+            attachRemoteMedia(session);
+          }
+          if (state === SIP.SessionState.Terminated) {
+            activeSession = null;
+            setStatus(userAgent ? "Connected" : "Not connected", userAgent ? "connected" : "idle");
+            setSignal(
+              "transport",
+              userAgent ? "ok" : "idle",
+              userAgent ? "Connected to local gateway" : "Not connected",
+              userAgent ? "Connected" : "Idle"
+            );
+            setCallUi(false);
+          }
+        });
+      }
+
+      async function connect() {
+        if (!window.SIP) {
+          setStatus("SIP.js failed to load", "error");
+          setSignal("sip", "error", "Local browser client is unavailable", "Error");
+          log("SIP.js is unavailable. Refresh the page and check the local /static/vendor/sip.js/index.js asset.");
+          return;
+        }
+
+        const uri = SIP.UserAgent.makeURI(`sip:${config.extension}@${config.sipDomain}`);
+        if (!uri) {
+          setStatus("Invalid SIP identity", "error");
+          return;
+        }
+
+        setStatus("Connecting", "connecting");
+        setSignal("transport", "busy", "Opening voice connection", "Connecting");
+        userAgent = new SIP.UserAgent({
+          uri,
+          displayName: "Diagnostics Client",
+          authorizationUsername: config.extension,
+          authorizationPassword: config.password,
+          transportOptions: {
+            server: config.wsUrl,
+          },
+          sessionDescriptionHandlerFactoryOptions: {
+            constraints: { audio: true, video: false },
+            peerConnectionConfiguration: {
+              iceServers: [],
+            },
+          },
+        });
+
+        userAgent.transport.stateChange.addListener((state) => {
+          log(`Transport: ${state}`);
+        });
+
+        try {
+          await userAgent.start();
+          setStatus("Connected", "connected");
+          setSignal("transport", "ok", "Connected to local gateway", "Connected");
+          setConnectedUi(true);
+          log(`Connected to ${config.wsUrl} as ${uri.toString()}`);
+        } catch (error) {
+          userAgent = null;
+          setStatus("Connect failed", "error");
+          setSignal("transport", "error", "Connection failed", "Error");
+          setConnectedUi(false);
+          log(`Connect failed: ${error.message || error}`);
+        }
+      }
+
+      async function dial(number) {
+        if (!userAgent || activeSession) {
+          return;
+        }
+        const target = SIP.UserAgent.makeURI(`sip:${number}@${config.sipDomain}`);
+        if (!target) {
+          log(`Invalid target for ${number}`);
+          return;
+        }
+
+        try {
+          setStatus(`Calling ${number}`, "calling");
+          setSignal("transport", "busy", `Preparing diagnostic ${number}`, "Calling");
+          await ensureLocalStream();
+          const inviter = new SIP.Inviter(userAgent, target, {
+            sessionDescriptionHandlerOptions: {
+              constraints: { audio: true, video: false },
+            },
+          });
+          wireSession(inviter, number);
+          await inviter.invite();
+          log(`Dialled ${target.toString()}`);
+        } catch (error) {
+          activeSession = null;
+          setStatus("Call failed", "error");
+          setSignal("transport", "error", `Diagnostic ${number} failed`, "Error");
+          setCallUi(false);
+          log(`Call failed: ${error.message || error}`);
+        }
+      }
+
+      async function hangup() {
+        const session = activeSession;
+        if (!session) {
+          return;
+        }
+        try {
+          switch (session.state) {
+            case SIP.SessionState.Initial:
+            case SIP.SessionState.Establishing:
+              await session.cancel();
+              break;
+            case SIP.SessionState.Established:
+              await session.bye();
+              break;
+            default:
+              break;
+          }
+        } catch (error) {
+          log(`Hangup failed: ${error.message || error}`);
+        }
+      }
+
+      async function disconnect() {
+        try {
+          if (activeSession) {
+            await hangup();
+          }
+          if (userAgent) {
+            await userAgent.stop();
+            userAgent = null;
+          }
+          setStatus("Not connected", "idle");
+          setSignal("transport", "idle", "Not connected", "Idle");
+          setConnectedUi(false);
+          setCallUi(false);
+          log("Disconnected");
+        } catch (error) {
+          log(`Disconnect failed: ${error.message || error}`);
+        }
+      }
+
+      connectButton.addEventListener("click", connect);
+      disconnectButton.addEventListener("click", disconnect);
+      hangupButton.addEventListener("click", hangup);
+      clearLogButton.addEventListener("click", () => {
+        logEl.textContent = "";
+      });
+      dialButtons.forEach((button) => {
+        button.addEventListener("click", () => dial(button.dataset.dial));
+      });
+      window.addEventListener("sipjs:ready", () => {
+        sipLibraryReady = true;
+        setSignal("sip", "ok", "Local client loaded", "Loaded");
+        if (!userAgent) {
+          setStatus("Not connected", "idle");
+        }
+        setConnectedUi(Boolean(userAgent));
+        log("SIP.js loaded");
+      });
+      window.addEventListener("sipjs:error", (event) => {
+        sipLibraryReady = false;
+        setStatus("SIP.js failed to load", "error");
+        setSignal("sip", "error", "Local browser client failed", "Error");
+        setConnectedUi(Boolean(userAgent));
+        log(`SIP.js failed to load locally: ${event.detail || "unknown error"}`);
+      });
+
+      setConnectedUi(false);
+      setCallUi(false);
+      if (!sipLibraryReady) {
+        setStatus("Loading client", "connecting");
+        log("Loading SIP.js");
+      }
+      log("Client loaded");
+    </script>
+  </body>
+</html>

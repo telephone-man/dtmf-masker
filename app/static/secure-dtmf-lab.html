@@ -1,0 +1,1146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Secure DTMF Masking Lab</title>
+    <script type="module">
+      import("/static/vendor/sip.js/index.js")
+        .then((SIP) => {
+          window.SIP = SIP;
+          window.dispatchEvent(new Event("sipjs:ready"));
+        })
+        .catch((error) => {
+          window.dispatchEvent(
+            new CustomEvent("sipjs:error", {
+              detail: error && error.message ? error.message : String(error),
+            })
+          );
+        });
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+        --page: #f3f5f7;
+        --surface: #ffffff;
+        --raised: #f8fafc;
+        --ink: #111827;
+        --muted: #5f6c7b;
+        --subtle: #8a97a8;
+        --line: #d8e0ea;
+        --line-strong: #bfccd9;
+        --teal: #0f766e;
+        --teal-dark: #0b4f4a;
+        --blue: #3157a4;
+        --amber: #a46804;
+        --red: #b83a45;
+        --green: #178656;
+        --shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--page);
+        color: var(--ink);
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      .shell {
+        width: min(1280px, calc(100vw - 36px));
+        margin: 0 auto;
+        padding: 24px 0 34px;
+      }
+
+      .page-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 18px;
+        align-items: end;
+        margin-bottom: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 34px;
+        line-height: 1.05;
+        font-weight: 800;
+        letter-spacing: 0;
+      }
+
+      .page-copy {
+        margin: 8px 0 0;
+        max-width: 780px;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.45;
+      }
+
+      .status-pill {
+        display: inline-grid;
+        grid-template-columns: 10px auto;
+        gap: 9px;
+        align-items: center;
+        min-height: 38px;
+        padding: 8px 13px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.78);
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 760;
+        white-space: nowrap;
+      }
+
+      .status-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--subtle);
+      }
+
+      .status-pill[data-state="ok"] .status-dot {
+        background: var(--green);
+        box-shadow: 0 0 0 5px rgba(23, 134, 86, 0.13);
+      }
+
+      .status-pill[data-state="busy"] .status-dot {
+        background: var(--amber);
+        box-shadow: 0 0 0 5px rgba(164, 104, 4, 0.13);
+      }
+
+      .status-pill[data-state="error"] .status-dot {
+        background: var(--red);
+        box-shadow: 0 0 0 5px rgba(184, 58, 69, 0.13);
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 16px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+      }
+
+      .button {
+        min-height: 40px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0 13px;
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 760;
+        cursor: pointer;
+      }
+
+      .button.primary {
+        border-color: var(--teal-dark);
+        background: var(--teal-dark);
+        color: #ffffff;
+      }
+
+      .button.blue {
+        border-color: var(--blue);
+        background: var(--blue);
+        color: #ffffff;
+      }
+
+      .button.warning {
+        border-color: rgba(164, 104, 4, 0.36);
+        color: #7a4a00;
+      }
+
+      .button.danger {
+        border-color: rgba(184, 58, 69, 0.36);
+        color: var(--red);
+      }
+
+      .button:hover:not(:disabled) {
+        border-color: var(--line-strong);
+        filter: brightness(0.98);
+      }
+
+      .button:disabled,
+      .keypad button:disabled {
+        cursor: not-allowed;
+        opacity: 0.46;
+      }
+
+      .lab-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+
+      .panel-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        align-items: flex-start;
+        min-height: 76px;
+        padding: 16px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 18px;
+        line-height: 1.2;
+        font-weight: 800;
+      }
+
+      .panel-kicker {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.35;
+      }
+
+      .panel-body {
+        padding: 18px;
+      }
+
+      .client-status {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .metric {
+        min-height: 68px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--raised);
+      }
+
+      .metric-label {
+        display: block;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+
+      .metric-value {
+        display: block;
+        margin-top: 6px;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        font-weight: 780;
+      }
+
+      .keypad {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .keypad button {
+        min-height: 54px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: #ffffff;
+        color: var(--ink);
+        font-size: 22px;
+        font-weight: 820;
+        cursor: pointer;
+      }
+
+      .keypad button:hover:not(:disabled) {
+        background: #eef5f4;
+        border-color: rgba(15, 118, 110, 0.45);
+      }
+
+      .event-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        gap: 16px;
+        margin-top: 16px;
+      }
+
+      .safe-display {
+        display: grid;
+        align-content: center;
+        min-height: 124px;
+        padding: 18px;
+        border: 1px solid rgba(15, 118, 110, 0.28);
+        border-radius: 8px;
+        background: #eef8f6;
+      }
+
+      .safe-label {
+        color: var(--teal-dark);
+        font-size: 12px;
+        font-weight: 820;
+        text-transform: uppercase;
+      }
+
+      .safe-value {
+        margin-top: 10px;
+        min-height: 34px;
+        overflow-wrap: anywhere;
+        font-size: 27px;
+        line-height: 1.15;
+        font-weight: 820;
+      }
+
+      .debug-box {
+        margin-top: 12px;
+        padding: 12px;
+        border: 1px solid rgba(164, 104, 4, 0.34);
+        border-radius: 8px;
+        background: #fff7e8;
+      }
+
+      .toggle-line {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: #6d4300;
+        font-size: 13px;
+        font-weight: 760;
+      }
+
+      .debug-stream {
+        min-height: 30px;
+        margin-top: 10px;
+        overflow-wrap: anywhere;
+        font-family:
+          "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 15px;
+        font-weight: 760;
+      }
+
+      .event-list {
+        display: grid;
+        gap: 10px;
+      }
+
+      .notice-list {
+        display: grid;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .notice-list li {
+        min-height: 36px;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--raised);
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .log {
+        height: 230px;
+        overflow: auto;
+        margin: 0;
+        padding: 12px;
+        border-radius: 8px;
+        background: #101820;
+        color: #d8e4ee;
+        font-family:
+          "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+      }
+
+      .hidden-media {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      @media (max-width: 1080px) {
+        .lab-grid,
+        .event-layout {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .shell {
+          width: min(100vw - 20px, 680px);
+          padding: 14px 0 24px;
+        }
+
+        .page-header,
+        .client-status {
+          grid-template-columns: 1fr;
+        }
+
+        .toolbar {
+          display: grid;
+          grid-template-columns: 1fr;
+        }
+
+        .button {
+          width: 100%;
+        }
+
+        h1 {
+          font-size: 30px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="page-header">
+        <div>
+          <h1>Secure DTMF Masking Lab</h1>
+          <p class="page-copy">
+            Demonstrates backend-side DTMF capture while suppressing tones from the receiver/agent leg.
+          </p>
+        </div>
+        <div class="status-pill" id="labStatus" data-state="busy">
+          <span class="status-dot"></span>
+          <span>Loading SIP.js</span>
+        </div>
+      </header>
+
+      <section class="toolbar" aria-label="Lab controls">
+        <button class="button primary" id="registerButton" type="button" disabled>
+          Register clients
+        </button>
+        <button class="button blue" id="callButton" type="button" disabled>
+          Start demo call
+        </button>
+        <button class="button" id="startCaptureButton" type="button" disabled>
+          Start secure capture
+        </button>
+        <button class="button warning" id="finishCaptureButton" type="button" disabled>
+          Finish secure capture
+        </button>
+        <button class="button danger" id="resetButton" type="button">
+          Reset demo
+        </button>
+      </section>
+
+      <section class="lab-grid">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Caller</h2>
+              <p class="panel-kicker">Extension <span id="callerExtensionLabel"></span></p>
+            </div>
+            <button class="button danger" id="callerHangupButton" type="button" disabled>
+              Hang up
+            </button>
+          </div>
+          <div class="panel-body">
+            <div class="client-status">
+              <div class="metric">
+                <span class="metric-label">Registration</span>
+                <span class="metric-value" id="callerRegisterState">Idle</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Call</span>
+                <span class="metric-value" id="callerCallState">Idle</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">DTMF method</span>
+                <span class="metric-value">RTP telephone-event + SIP INFO fallback</span>
+              </div>
+            </div>
+            <div class="keypad" id="dtmfKeypad" aria-label="Caller DTMF keypad">
+              <button type="button" data-tone="1" disabled>1</button>
+              <button type="button" data-tone="2" disabled>2</button>
+              <button type="button" data-tone="3" disabled>3</button>
+              <button type="button" data-tone="4" disabled>4</button>
+              <button type="button" data-tone="5" disabled>5</button>
+              <button type="button" data-tone="6" disabled>6</button>
+              <button type="button" data-tone="7" disabled>7</button>
+              <button type="button" data-tone="8" disabled>8</button>
+              <button type="button" data-tone="9" disabled>9</button>
+              <button type="button" data-tone="*" disabled>*</button>
+              <button type="button" data-tone="0" disabled>0</button>
+              <button type="button" data-tone="#" disabled>#</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Receiver / Agent</h2>
+              <p class="panel-kicker">Extension <span id="receiverExtensionLabel"></span></p>
+            </div>
+            <button class="button" id="answerButton" type="button" disabled>
+              Answer
+            </button>
+          </div>
+          <div class="panel-body">
+            <div class="client-status">
+              <div class="metric">
+                <span class="metric-label">Registration</span>
+                <span class="metric-value" id="receiverRegisterState">Idle</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Call</span>
+                <span class="metric-value" id="receiverCallState">Idle</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Playback</span>
+                <span class="metric-value">Muted by default</span>
+              </div>
+            </div>
+
+            <div class="event-layout">
+              <section>
+                <div class="safe-display">
+                  <span class="safe-label">Agent-safe view</span>
+                  <span class="safe-value" id="maskedValue">Captured: none</span>
+                </div>
+                <div class="debug-box">
+                  <label class="toggle-line">
+                    <input id="showDemoDigitsToggle" type="checkbox" />
+                    <span>Show demo digits</span>
+                  </label>
+                  <div class="panel-kicker">
+                    DEMO ONLY - never expose real PAN/card data to agents
+                  </div>
+                  <div class="debug-stream" id="debugDigitStream">Hidden</div>
+                </div>
+              </section>
+
+              <section class="event-list">
+                <div class="metric">
+                  <span class="metric-label">Capture state</span>
+                  <span class="metric-value" id="captureState">Idle</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Masked digit count</span>
+                  <span class="metric-value" id="digitCount">0</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Latest event</span>
+                  <span class="metric-value" id="latestEvent">None</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Fake transaction</span>
+                  <span class="metric-value" id="transactionState">No real payment processed</span>
+                </div>
+              </section>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="event-layout">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Compliance Signals</h2>
+              <p class="panel-kicker">Safe demo guardrails.</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <ul class="notice-list">
+              <li>No real payment processed</li>
+              <li>Raw digits are memory-only</li>
+              <li>Logs are masked</li>
+              <li>Receiver audio is muted</li>
+              <li>DTMF is not forwarded to receiver leg</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Event Log</h2>
+            <button class="button" id="clearLogButton" type="button">Clear</button>
+          </div>
+          <div class="panel-body">
+            <pre class="log" id="log"></pre>
+          </div>
+        </article>
+      </section>
+
+      <div class="hidden-media" aria-hidden="true">
+        <audio id="callerRemoteAudio" autoplay muted></audio>
+        <audio id="callerLocalAudio" autoplay muted></audio>
+        <audio id="receiverRemoteAudio" autoplay muted></audio>
+        <audio id="receiverLocalAudio" autoplay muted></audio>
+      </div>
+    </main>
+
+    <script>
+      const DEFAULT_WS_PORT = Number("__WEBRTC_WS_PORT__") || 15066;
+      const DEMO_NUMBER = "__SECURE_DTMF_DEMO_NUMBER__";
+      const CALLER_EXTENSION = "__SECURE_DTMF_CALLER_EXTENSION__";
+      const RECEIVER_EXTENSION = "__SECURE_DTMF_RECEIVER_EXTENSION__";
+      const host = window.location.hostname || "127.0.0.1";
+      const sipDomain = host;
+      const wsUrl = `ws://${host}:${DEFAULT_WS_PORT}`;
+
+      const labStatus = document.getElementById("labStatus");
+      const registerButton = document.getElementById("registerButton");
+      const callButton = document.getElementById("callButton");
+      const startCaptureButton = document.getElementById("startCaptureButton");
+      const finishCaptureButton = document.getElementById("finishCaptureButton");
+      const resetButton = document.getElementById("resetButton");
+      const callerHangupButton = document.getElementById("callerHangupButton");
+      const answerButton = document.getElementById("answerButton");
+      const clearLogButton = document.getElementById("clearLogButton");
+      const logEl = document.getElementById("log");
+      const keypadButtons = Array.from(document.querySelectorAll("[data-tone]"));
+      const showDemoDigitsToggle = document.getElementById("showDemoDigitsToggle");
+      const debugDigitStream = document.getElementById("debugDigitStream");
+
+      document.getElementById("callerExtensionLabel").textContent = CALLER_EXTENSION;
+      document.getElementById("receiverExtensionLabel").textContent = RECEIVER_EXTENSION;
+
+      const clients = {
+        caller: {
+          extension: CALLER_EXTENSION,
+          displayName: "Secure DTMF Caller",
+          ua: null,
+          registerer: null,
+          session: null,
+          incoming: null,
+          localStream: null,
+          remoteAudio: document.getElementById("callerRemoteAudio"),
+          localAudio: document.getElementById("callerLocalAudio"),
+          registerState: document.getElementById("callerRegisterState"),
+          callState: document.getElementById("callerCallState"),
+        },
+        receiver: {
+          extension: RECEIVER_EXTENSION,
+          displayName: "Secure DTMF Agent",
+          ua: null,
+          registerer: null,
+          session: null,
+          incoming: null,
+          localStream: null,
+          remoteAudio: document.getElementById("receiverRemoteAudio"),
+          localAudio: document.getElementById("receiverLocalAudio"),
+          registerState: document.getElementById("receiverRegisterState"),
+          callState: document.getElementById("receiverCallState"),
+        },
+      };
+
+      let sipLibraryReady = Boolean(window.SIP);
+      let captureSessionId = null;
+      let eventSource = null;
+      let demoDigits = [];
+
+      window.__secureDtmfLabEvidence = {
+        callerDtmfSendEvents: 0,
+        receiverInfoEvents: 0,
+      };
+
+      function setLabStatus(text, state = "idle") {
+        labStatus.lastElementChild.textContent = text;
+        labStatus.dataset.state = state;
+      }
+
+      function log(message) {
+        const timestamp = new Date().toLocaleTimeString();
+        logEl.textContent += `[${timestamp}] ${message}\n`;
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function setButtons() {
+        const registered = Boolean(clients.caller.registerer && clients.receiver.registerer);
+        const inCallerCall = Boolean(clients.caller.session);
+        const established = clients.caller.session && clients.caller.session.state === SIP.SessionState.Established;
+        registerButton.disabled = !sipLibraryReady || registered;
+        callButton.disabled = !registered || inCallerCall;
+        callerHangupButton.disabled = !inCallerCall;
+        startCaptureButton.disabled = !established || Boolean(captureSessionId);
+        finishCaptureButton.disabled = !captureSessionId;
+        keypadButtons.forEach((button) => {
+          button.disabled = !captureSessionId || !established;
+        });
+      }
+
+      async function ensureLocalStream(client) {
+        if (!client.localStream) {
+          client.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          client.localAudio.srcObject = client.localStream;
+          client.localAudio.muted = true;
+        }
+        return client.localStream;
+      }
+
+      function makeUserAgent(client, role) {
+        const uri = SIP.UserAgent.makeURI(`sip:${client.extension}@${sipDomain}`);
+        if (!uri) {
+          throw new Error(`Invalid SIP URI for ${client.extension}`);
+        }
+        return new SIP.UserAgent({
+          uri,
+          displayName: client.displayName,
+          authorizationUsername: client.extension,
+          authorizationPassword: "",
+          logBuiltinEnabled: false,
+          logConfiguration: false,
+          logLevel: "warn",
+          transportOptions: {
+            server: wsUrl,
+          },
+          delegate: {
+            onInvite: (invitation) => handleIncomingInvite(client, role, invitation),
+          },
+          sessionDescriptionHandlerFactoryOptions: {
+            constraints: { audio: true, video: false },
+            peerConnectionConfiguration: {
+              iceServers: [],
+            },
+          },
+        });
+      }
+
+      function attachRemoteMedia(client, session) {
+        const handler = session.sessionDescriptionHandler;
+        const peerConnection = handler && handler.peerConnection;
+        if (!peerConnection) {
+          return;
+        }
+        const remoteStream = new MediaStream();
+        peerConnection.getReceivers().forEach((receiver) => {
+          if (receiver.track) {
+            remoteStream.addTrack(receiver.track);
+          }
+        });
+        client.remoteAudio.srcObject = remoteStream;
+        client.remoteAudio.muted = true;
+        client.remoteAudio.play().catch(() => {
+          log(`${client.displayName} playback remains muted`);
+        });
+      }
+
+      function sessionStateName(state) {
+        return SIP.SessionState[state] || state;
+      }
+
+      function wireSession(client, role, session) {
+        client.session = session;
+        client.callState.textContent = "Starting";
+        session.delegate = {
+          ...(session.delegate || {}),
+          onInfo: () => {
+            if (role === "receiver") {
+              window.__secureDtmfLabEvidence.receiverInfoEvents += 1;
+              log("Receiver received one SIP INFO control event");
+            }
+          },
+        };
+        session.stateChange.addListener((state) => {
+          const name = sessionStateName(state);
+          client.callState.textContent = name;
+          if (state === SIP.SessionState.Established) {
+            attachRemoteMedia(client, session);
+            setLabStatus("Demo call connected", "ok");
+          }
+          if (state === SIP.SessionState.Terminated) {
+            client.session = null;
+            client.incoming = null;
+            client.callState.textContent = "Idle";
+            if (role === "receiver") {
+              answerButton.disabled = true;
+            }
+            if (role === "caller") {
+              setLabStatus("Registered", "ok");
+            }
+          }
+          setButtons();
+        });
+      }
+
+      async function registerClient(client, role) {
+        client.registerState.textContent = "Starting";
+        client.ua = makeUserAgent(client, role);
+        await client.ua.start();
+        client.registerer = new SIP.Registerer(client.ua);
+        await client.registerer.register();
+        client.registerState.textContent = "Registered";
+      }
+
+      async function registerClients() {
+        try {
+          setLabStatus("Registering clients", "busy");
+          await ensureLocalStream(clients.caller);
+          await ensureLocalStream(clients.receiver);
+          await registerClient(clients.receiver, "receiver");
+          await registerClient(clients.caller, "caller");
+          setLabStatus("Registered", "ok");
+          log(`Registered ${CALLER_EXTENSION} and ${RECEIVER_EXTENSION} via ${wsUrl}`);
+        } catch (error) {
+          setLabStatus("Registration failed", "error");
+          log(`Registration failed: ${error.message || error}`);
+        } finally {
+          setButtons();
+        }
+      }
+
+      async function startDemoCall() {
+        if (!clients.caller.ua || clients.caller.session) {
+          return;
+        }
+        const target = SIP.UserAgent.makeURI(`sip:${DEMO_NUMBER}@${sipDomain}`);
+        if (!target) {
+          log("Invalid secure DTMF demo number");
+          return;
+        }
+        try {
+          setLabStatus("Starting demo call", "busy");
+          await ensureLocalStream(clients.caller);
+          const inviter = new SIP.Inviter(clients.caller.ua, target, {
+            sessionDescriptionHandlerOptions: {
+              constraints: { audio: true, video: false },
+            },
+          });
+          wireSession(clients.caller, "caller", inviter);
+          await inviter.invite();
+          log(`Caller dialled secure lab number ${DEMO_NUMBER}`);
+        } catch (error) {
+          clients.caller.session = null;
+          setLabStatus("Call failed", "error");
+          log(`Call failed: ${error.message || error}`);
+          setButtons();
+        }
+      }
+
+      async function handleIncomingInvite(client, role, invitation) {
+        client.incoming = invitation;
+        wireSession(client, role, invitation);
+        answerButton.disabled = false;
+        log("Receiver leg received backend-routed invite");
+        try {
+          await answerReceiver();
+        } catch (error) {
+          log(`Auto-answer paused: ${error.message || error}`);
+        }
+      }
+
+      async function answerReceiver() {
+        const invitation = clients.receiver.incoming;
+        if (!invitation || invitation.state !== SIP.SessionState.Initial) {
+          return;
+        }
+        await ensureLocalStream(clients.receiver);
+        await invitation.accept({
+          sessionDescriptionHandlerOptions: {
+            constraints: { audio: true, video: false },
+          },
+        });
+        answerButton.disabled = true;
+        log("Receiver answered");
+      }
+
+      async function hangupCaller() {
+        const session = clients.caller.session;
+        if (!session) {
+          return;
+        }
+        try {
+          if (session.state === SIP.SessionState.Establishing || session.state === SIP.SessionState.Initial) {
+            await session.cancel();
+          } else if (session.state === SIP.SessionState.Established) {
+            await session.bye();
+          }
+        } catch (error) {
+          log(`Hangup failed: ${error.message || error}`);
+        }
+      }
+
+      async function startCapture() {
+        try {
+          const response = await fetch("/api/secure-dtmf/session/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              callId: clients.caller.session ? clients.caller.session.id : "",
+              callerExtension: CALLER_EXTENSION,
+              receiverExtension: RECEIVER_EXTENSION,
+            }),
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const payload = await response.json();
+          captureSessionId = payload.sessionId;
+          demoDigits = [];
+          debugDigitStream.textContent = showDemoDigitsToggle.checked ? "" : "Hidden";
+          openEventStream();
+          setLabStatus("Secure capture active", "ok");
+          log("Secure capture started");
+        } catch (error) {
+          setLabStatus("Capture failed", "error");
+          log(`Capture start failed: ${error.message || error}`);
+        } finally {
+          setButtons();
+        }
+      }
+
+      async function finishCapture() {
+        if (!captureSessionId) {
+          return;
+        }
+        try {
+          const response = await fetch("/api/secure-dtmf/session/finish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: captureSessionId }),
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const payload = await response.json();
+          applyBackendEvent({
+            type: "capture_finished",
+            latestEvent: "capture_finished",
+            state: payload.state,
+            sessionId: payload.sessionId,
+            masked: payload.masked,
+            digitCount: payload.digitCount,
+            result: payload.result,
+            transactionState: payload.transactionState || "Digits discarded",
+            message: payload.message || "No real payment processed. Digits discarded.",
+          });
+          log("Secure capture finished. No real payment processed.");
+        } catch (error) {
+          log(`Finish failed: ${error.message || error}`);
+        } finally {
+          captureSessionId = null;
+          closeEventStream();
+          setButtons();
+        }
+      }
+
+      async function resetDemo() {
+        try {
+          const body = captureSessionId ? { sessionId: captureSessionId } : {};
+          await fetch("/api/secure-dtmf/session/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        } catch (error) {
+          log(`Reset API failed: ${error.message || error}`);
+        }
+        captureSessionId = null;
+        demoDigits = [];
+        closeEventStream();
+        updateAgentPanel({
+          state: "Idle",
+          masked: "",
+          digitCount: 0,
+          latestEvent: "reset",
+          transactionState: "No real payment processed",
+        });
+        debugDigitStream.textContent = showDemoDigitsToggle.checked ? "" : "Hidden";
+        setLabStatus(clients.caller.registerer ? "Registered" : "Ready", clients.caller.registerer ? "ok" : "idle");
+        setButtons();
+      }
+
+      function openEventStream() {
+        closeEventStream();
+        if (!captureSessionId) {
+          return;
+        }
+        const debug = showDemoDigitsToggle.checked ? "true" : "false";
+        eventSource = new EventSource(`/api/secure-dtmf/events?sessionId=${encodeURIComponent(captureSessionId)}&debug=${debug}`);
+        eventSource.onmessage = (event) => {
+          applyBackendEvent(JSON.parse(event.data));
+        };
+        [
+          "snapshot",
+          "call_connected",
+          "capture_started",
+          "digit_captured",
+          "capture_finished",
+          "capture_cleared_on_hangup",
+          "capture_timeout",
+          "reset",
+        ].forEach((name) => {
+          eventSource.addEventListener(name, (event) => {
+            applyBackendEvent(JSON.parse(event.data));
+          });
+        });
+        eventSource.addEventListener("card_like_number_detected", (event) => {
+          applyBackendEvent(JSON.parse(event.data));
+          setLabStatus("Card-like digits purged", "error");
+        });
+        eventSource.onerror = () => {
+          log("Backend event stream disconnected");
+        };
+      }
+
+      function closeEventStream() {
+        if (eventSource) {
+          eventSource.close();
+          eventSource = null;
+        }
+      }
+
+      function applyBackendEvent(event) {
+        if (event.demoDigit && showDemoDigitsToggle.checked) {
+          demoDigits.push(event.demoDigit);
+          debugDigitStream.textContent = demoDigits.join("");
+        }
+        if (event.warning) {
+          debugDigitStream.textContent = showDemoDigitsToggle.checked ? event.warning : "Hidden";
+          demoDigits = [];
+        }
+        updateAgentPanel(event);
+      }
+
+      function updateAgentPanel(event) {
+        const masked = event.masked || "";
+        document.getElementById("maskedValue").textContent = masked ? `Captured: ${masked}` : "Captured: none";
+        document.getElementById("captureState").textContent = event.state || "Idle";
+        document.getElementById("digitCount").textContent = String(event.digitCount || 0);
+        document.getElementById("latestEvent").textContent = event.latestEvent || event.type || "None";
+        const transactionState = event.result
+          ? `${event.result} - ${event.message || event.transactionState || "No real payment processed. Digits discarded."}`
+          : event.transactionState || "No real payment processed";
+        document.getElementById("transactionState").textContent = transactionState;
+      }
+
+      function currentDigitCount() {
+        return Number(document.getElementById("digitCount").textContent || "0");
+      }
+
+      function waitForDigitCapture(previousCount, timeoutMs = 1500) {
+        return new Promise((resolve) => {
+          const startedAt = Date.now();
+          const tick = () => {
+            if (currentDigitCount() > previousCount) {
+              resolve(true);
+              return;
+            }
+            if (Date.now() - startedAt >= timeoutMs) {
+              resolve(false);
+              return;
+            }
+            window.setTimeout(tick, 100);
+          };
+          tick();
+        });
+      }
+
+      async function sendSipInfoDtmf(tone) {
+        const session = clients.caller.session;
+        const body = {
+          contentDisposition: "render",
+          contentType: "application/dtmf-relay",
+          content: `Signal=${tone}\r\nDuration=160`,
+        };
+        await session.info({ requestOptions: { body } });
+        window.__secureDtmfLabEvidence.callerDtmfSendEvents += 1;
+        log("Caller sent one DTMF event through SIP INFO fallback");
+      }
+
+      async function sendDtmf(tone) {
+        const session = clients.caller.session;
+        if (!session || session.state !== SIP.SessionState.Established) {
+          return;
+        }
+        const previousCount = currentDigitCount();
+        const handler = session.sessionDescriptionHandler;
+        let sentByRtp = false;
+        try {
+          sentByRtp =
+            handler &&
+            typeof handler.sendDtmf === "function" &&
+            handler.sendDtmf(tone, { duration: 160, interToneGap: 80 });
+        } catch (error) {
+          log(`RTP telephone-event send failed: ${error.message || error}`);
+        }
+        if (sentByRtp) {
+          window.__secureDtmfLabEvidence.callerDtmfSendEvents += 1;
+          log("Caller attempted one DTMF event through RTP telephone-event");
+          if (await waitForDigitCapture(previousCount)) {
+            return;
+          }
+          log("No backend DTMF acknowledgement after RTP attempt; using SIP INFO fallback");
+        }
+        await sendSipInfoDtmf(tone);
+      }
+
+      registerButton.addEventListener("click", registerClients);
+      callButton.addEventListener("click", startDemoCall);
+      startCaptureButton.addEventListener("click", startCapture);
+      finishCaptureButton.addEventListener("click", finishCapture);
+      resetButton.addEventListener("click", resetDemo);
+      callerHangupButton.addEventListener("click", hangupCaller);
+      answerButton.addEventListener("click", answerReceiver);
+      clearLogButton.addEventListener("click", () => {
+        logEl.textContent = "";
+      });
+      showDemoDigitsToggle.addEventListener("change", () => {
+        debugDigitStream.textContent = showDemoDigitsToggle.checked ? demoDigits.join("") : "Hidden";
+        openEventStream();
+      });
+      keypadButtons.forEach((button) => {
+        button.addEventListener("click", () => sendDtmf(button.dataset.tone));
+      });
+
+      window.addEventListener("sipjs:ready", () => {
+        sipLibraryReady = true;
+        setLabStatus("Ready", "idle");
+        registerButton.disabled = false;
+        setButtons();
+        log("SIP.js loaded");
+      });
+      window.addEventListener("sipjs:error", (event) => {
+        sipLibraryReady = false;
+        setLabStatus("SIP.js failed to load", "error");
+        log(`SIP.js failed to load: ${event.detail || "unknown error"}`);
+        setButtons();
+      });
+
+      updateAgentPanel({
+        state: "Idle",
+        masked: "",
+        digitCount: 0,
+        latestEvent: "None",
+        transactionState: "No real payment processed",
+      });
+      setButtons();
+      if (!sipLibraryReady) {
+        log("Loading SIP.js");
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+<include>
+  <context name="public">
+    <extension name="public-to-outbound-esl" continue="true">
+      <!-- Keep the XML dialplan thin: matching calls are selected and
+           executed inside the outbound ESL app. -->
+      <condition field="destination_number" expression="^(700[0-2]|7100)$" break="on-true">
+          <action application="log" data="INFO [dialplan] outbound ESL matched uuid=${uuid} destination=${destination_number} caller=${caller_id_number}"/>
+          <action application="set" data="x_fs_host=${hostname}"/>
+          <action application="socket" data="web:5050 full"/>
+      </condition>
+
+    </extension>
+  </context>
+</include>

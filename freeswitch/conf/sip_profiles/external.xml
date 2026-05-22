@@ -1,0 +1,23 @@
+<profile name="external">
+  <settings>
+    <param name="auth-calls" value="false"/>
+
+    <param name="debug" value="0"/>
+    <param name="dialplan" value="XML"/>
+    <param name="context" value="public"/>
+    <param name="codec-prefs" value="OPUS,PCMU,PCMA"/>
+    <!-- Secure DTMF lab: keep RTP telephone-event support while accepting
+         SIP INFO fallback from the browser client for headless/dev runs. -->
+    <param name="rfc2833-pt" value="101"/>
+    <param name="dtmf-type" value="info"/>
+    <param name="liberal-dtmf" value="true"/>
+
+    <param name="rtp-ip" value="$${local_ip_v4}"/>
+    <param name="sip-ip" value="$${local_ip_v4}"/>
+    <param name="ext-rtp-ip" value="auto-nat"/>
+    <param name="ext-sip-ip" value="auto-nat"/>
+    <param name="sip-port" value="5080"/>
+    <param name="rtp-timeout-sec" value="10"/>
+    <param name="rtp-hold-timeout-sec" value="120"/>
+  </settings>
+</profile>

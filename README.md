@@ -271,3 +271,10 @@ For the technical deep dive, see:
 ```text
 docs/secure-dtmf-masking-lab.md
 ```
+
+## Note 
+This project is an educational, non-production lab.
+
+It does not process real payments, is not PCI DSS certified, does not connect to a payment gateway or PSP, and must not be used with real cardholder data.
+
+No affiliation with, endorsement by, or licence to any third-party payment product, patented system, or commercial secure-payment platform is implied.
